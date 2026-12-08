@@ -113,5 +113,5 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#1e1e1e;color:#eee;bo
     return page.replace('__TITLE__', esc(title)).replace('__BODY__', body)
 
 
-def send_html(status, title, body):
-    send_response(status, html_page(title, body))
+def send_html(status, title, body, extra_headers=None):
+    send_response(status, html_page(title, body), extra_headers=extra_headers)

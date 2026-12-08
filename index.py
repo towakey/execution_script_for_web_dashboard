@@ -1,13 +1,17 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 import datetime
+import hmac
 import os
+import secrets
 import subprocess
 import sys
 import traceback
 import urllib.parse
+from http.cookies import SimpleCookie
 
 from dashboard_common import (
+    BASE_DIR,
     LOG_DIR,
     esc,
     find_script,
@@ -20,7 +24,25 @@ from dashboard_common import (
 )
 
 
+CSRF_COOKIE = 'script_dashboard_csrf'
+
+
+def csrf_token_from_cookie():
+    cookie = SimpleCookie()
+    try:
+        cookie.load(os.environ.get('HTTP_COOKIE', ''))
+    except Exception:
+        pass
+    token = ''
+    if CSRF_COOKIE in cookie:
+        token = cookie[CSRF_COOKIE].value
+    if len(token) == 64 and all(c in '0123456789abcdef' for c in token):
+        return token, False
+    return secrets.token_hex(32), True
+
+
 def render_dashboard(scripts):
+    csrf_token, set_cookie = csrf_token_from_cookie()
     cards = []
     for item in scripts:
         sid = urllib.parse.quote(item['id'], safe='')
@@ -32,6 +54,7 @@ def render_dashboard(scripts):
 </div>
 <form method="post" action="index.py">
 <input type="hidden" name="id" value="{id_attr}">
+<input type="hidden" name="csrf" value="{csrf_attr}">
 <button type="submit">実行</button>
 </form>
 <a class="button secondary" href="log.py?id={id_url}">ログ</a>
@@ -41,13 +64,17 @@ def render_dashboard(scripts):
             args=esc(args),
             log=esc(item['log']),
             id_attr=esc(item['id']),
+            csrf_attr=esc(csrf_token),
             id_url=sid,
         ))
     if cards:
         content = '<h1>Pythonスクリプト実行ダッシュボード</h1>' + '\n'.join(cards)
     else:
         content = '<h1>Pythonスクリプト実行ダッシュボード</h1><p class="muted">setting.jsonに実行対象がありません。</p>'
-    send_html('200 OK', 'Pythonスクリプト実行ダッシュボード', content)
+    headers = []
+    if set_cookie:
+        headers.append('Set-Cookie: {}={}; HttpOnly; SameSite=Strict'.format(CSRF_COOKIE, csrf_token))
+    send_html('200 OK', 'Pythonスクリプト実行ダッシュボード', content, extra_headers=headers)
 
 
 def start_script(item):
@@ -81,14 +108,13 @@ def start_script(item):
             log.write(('実行開始に失敗しました\n{}\n'.format(traceback.format_exc())).encode('utf-8'))
 
 
-def read_post_id():
+def read_post():
     try:
         length = int(os.environ.get('CONTENT_LENGTH') or '0')
     except ValueError:
         length = 0
     body = sys.stdin.buffer.read(length).decode('utf-8', 'replace')
-    values = urllib.parse.parse_qs(body)
-    return values.get('id', [''])[0]
+    return urllib.parse.parse_qs(body)
 
 
 def main():
@@ -99,7 +125,13 @@ def main():
         return
 
     if os.environ.get('REQUEST_METHOD', 'GET').upper() == 'POST':
-        script_id = read_post_id()
+        values = read_post()
+        script_id = values.get('id', [''])[0]
+        cookie_token, _ = csrf_token_from_cookie()
+        posted_token = values.get('csrf', [''])[0]
+        if not cookie_token or not posted_token or not hmac.compare_digest(cookie_token, posted_token):
+            send_html('403 Forbidden', '不正な要求', '<h1>不正な要求</h1><div class="error">確認用トークンが一致しません。ダッシュボードを開き直してください。</div>')
+            return
         item = find_script(scripts, script_id)
         if item is None:
             send_html('404 Not Found', '対象なし', '<h1>対象なし</h1><div class="error">指定されたidはsetting.jsonにありません。</div>')
