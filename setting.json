@@ -1,0 +1,11 @@
+{
+  "scripts": [
+    {
+      "id": "sample",
+      "name": "サンプルスクリプト",
+      "script": "sample_script.py",
+      "args": ["--example", "value"],
+      "log": "sample.log"
+    }
+  ]
+}
