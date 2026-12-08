@@ -1,6 +1,5 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-import datetime
 import hmac
 import os
 import secrets
@@ -82,29 +81,25 @@ def start_script(item):
         os.makedirs(LOG_DIR)
     path = script_path(item)
     log_file = log_path(item)
-    cmd = [sys.executable, '-u', path] + script_args(item)
-    env = os.environ.copy()
-    env['PYTHONIOENCODING'] = 'utf-8'
+    os.makedirs(os.path.dirname(log_file), exist_ok=True)
+    runner = os.path.join(BASE_DIR, 'script_runner.py')
+    cmd = [sys.executable, '-u', runner, path, log_file] + script_args(item)
     creationflags = 0
     if os.name == 'nt':
         creationflags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
 
-    with open(log_file, 'ab') as log:
-        start = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-        log.write(('\n--- 実行開始 {} ---\n'.format(start)).encode('utf-8'))
-        log.flush()
-        try:
-            subprocess.Popen(
-                cmd,
-                cwd=os.path.dirname(path),
-                stdin=subprocess.DEVNULL,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                env=env,
-                close_fds=True,
-                creationflags=creationflags,
-            )
-        except Exception:
+    try:
+        subprocess.Popen(
+            cmd,
+            cwd=BASE_DIR,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
+            creationflags=creationflags,
+        )
+    except Exception:
+        with open(log_file, 'ab') as log:
             log.write(('実行開始に失敗しました\n{}\n'.format(traceback.format_exc())).encode('utf-8'))
 
 
