@@ -82,6 +82,8 @@ def start_script(item):
     path = script_path(item)
     log_file = log_path(item)
     os.makedirs(os.path.dirname(log_file), exist_ok=True)
+    with open(log_file, 'ab'):
+        pass
     runner = os.path.join(BASE_DIR, 'script_runner.py')
     cmd = [sys.executable, '-u', runner, path, log_file] + script_args(item)
     creationflags = 0
